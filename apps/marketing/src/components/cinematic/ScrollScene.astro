@@ -1,0 +1,87 @@
+---
+/**
+ * Reusable scroll scene: a tall <section> with a sticky full-viewport stage.
+ *
+ * Progressive enhancement:
+ *  - Default (no JS, reduced motion, or controller not mounted): child panels stack
+ *    as normal 100svh blocks, so every word and CTA is reachable without animation.
+ *  - When a controller registered for `scene` mounts, it sets `data-ready` and the
+ *    section becomes `length` tall with panels layered inside a sticky stage.
+ *    Native scrolling drives progress. Nothing is pinned or hijacked.
+ *
+ * Children: one or more `.scene-panel` elements.
+ */
+interface Props {
+  /** Section id, used for anchors and as the handoff hook for the next chapter. */
+  id: string;
+  /** Controller key in src/animations/scroll-controller.ts. */
+  scene: string;
+  /** Total section height when animated, e.g. '300svh'. */
+  length?: string;
+  /** Lighting tone for continuity across chapters (dusk → night → morning). */
+  tone?: 'dusk' | 'night' | 'morning' | 'sunrise';
+  label?: string;
+  class?: string;
+}
+
+const { id, scene, length = '300svh', tone = 'dusk', label, class: className } = Astro.props;
+---
+
+<section
+  id={id}
+  class:list={['scene', className]}
+  data-scene={scene}
+  data-tone={tone}
+  aria-label={label}
+  style={{ '--scene-length': length }}
+>
+  <div class="scene-stage" data-scene-stage>
+    <slot />
+  </div>
+</section>
+
+<style is:global>
+  .scene {
+    position: relative;
+    background: var(--color-brand-navy-hover);
+  }
+  .scene-panel {
+    position: relative;
+    height: 100vh;
+    height: 100svh;
+    min-height: 560px;
+    overflow: hidden;
+  }
+
+  /* Animated mode: only once a controller has mounted and motion is allowed. */
+  @media (prefers-reduced-motion: no-preference) {
+    .scene[data-ready] {
+      height: var(--scene-length);
+    }
+    .scene[data-ready] .scene-stage {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      height: 100svh;
+      min-height: 560px;
+      overflow: hidden;
+    }
+    .scene[data-ready] .scene-panel {
+      position: absolute;
+      inset: 0;
+      height: auto;
+      min-height: 0;
+    }
+  }
+
+  /* Reduced motion: opacity-only fade, enabled only once the observer is running. */
+  @media (prefers-reduced-motion: reduce) {
+    .scene[data-fade-ready] [data-fade] {
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    .scene[data-fade-ready] [data-fade].is-visible {
+      opacity: 1;
+    }
+  }
+</style>

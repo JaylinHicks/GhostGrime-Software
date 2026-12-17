@@ -1,0 +1,61 @@
+/*
+ * Marketing site global styles.
+ * Brand tokens (colors, fonts, type scale, radii, shadows) come from packages/design-tokens.
+ * Tailwind theme keys below alias those tokens; never hard-code brand hex values here.
+ */
+@import './fonts.css';
+@import '@ghostgrime/design-tokens/tokens.css';
+@import 'tailwindcss';
+
+@theme inline {
+  --color-teal: var(--color-brand-teal);
+  --color-teal-deep: var(--color-brand-teal-hover);
+  --color-navy: var(--color-brand-navy);
+  --color-navy-deep: var(--color-brand-navy-hover);
+  --color-mint: var(--color-mint-tint);
+  --color-mint-line: var(--color-mint-border);
+  --color-canvas: var(--color-bg-canvas);
+  --color-line: var(--color-border-subtle);
+  --color-ink: var(--color-text-primary);
+  --color-ink-2: var(--color-text-secondary);
+  --color-ink-3: var(--color-text-muted);
+
+  --font-heading: var(--font-display);
+  --font-sans: var(--font-body);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: var(--font-weight-bold);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-teal);
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* See the inline script in Base.astro. display:none keeps lazy images from being fetched. */
+html.js:not(.defer-released) [data-defer] picture {
+  display: none;
+}

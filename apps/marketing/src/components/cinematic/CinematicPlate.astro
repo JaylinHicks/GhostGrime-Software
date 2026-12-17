@@ -1,0 +1,73 @@
+---
+/**
+ * Full-bleed cinematic image layer. Reused by every chapter (spec §5.1).
+ *
+ * - Fills its positioned parent (object-fit: cover) so it never causes layout shift.
+ * - `priority` marks the LCP plate: eager + fetchpriority=high. Pair it with <PlatePreload>.
+ * - Otherwise the plate is lazy and fetched at low priority.
+ * - `mobileSrc` in the manifest (optional) is served to portrait viewports as an art-directed crop.
+ */
+import { media, type CinematicAsset, type MediaId } from '../../config/media';
+import { buildResponsiveSet } from '../../utils/responsive-image';
+
+interface Props {
+  id: MediaId;
+  priority?: boolean;
+  class?: string;
+  /** Extra attributes for animation hooks, e.g. data-ch1-exterior. */
+  [key: `data-${string}`]: string | boolean | undefined;
+}
+
+const { id, priority = false, class: className, ...dataAttrs } = Astro.props;
+const asset: CinematicAsset = media[id];
+const set = await buildResponsiveSet(asset.src);
+const mobile = asset.mobileSrc ? await buildResponsiveSet(asset.mobileSrc) : null;
+const MOBILE_MEDIA = '(max-aspect-ratio: 3/4)';
+---
+
+<div
+  class:list={['plate', className]}
+  style={{
+    '--plate-pos': asset.framing.desktop,
+    '--plate-pos-mobile': asset.framing.mobile,
+    backgroundColor: asset.placeholder,
+  }}
+  data-plate={asset.id}
+  {...dataAttrs}
+>
+  <picture>
+    {mobile && <source media={MOBILE_MEDIA} type="image/avif" srcset={mobile.avif} sizes="100vw" />}
+    {mobile && <source media={MOBILE_MEDIA} type="image/webp" srcset={mobile.webp} sizes="100vw" />}
+    <source type="image/avif" srcset={set.avif} sizes="100vw" />
+    <source type="image/webp" srcset={set.webp} sizes="100vw" />
+    <img
+      src={set.fallback}
+      width={set.width}
+      height={set.height}
+      alt={asset.alt}
+      aria-hidden={asset.alt === '' ? 'true' : undefined}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchpriority={priority ? 'high' : 'low'}
+      decoding={priority ? 'sync' : 'async'}
+    />
+  </picture>
+</div>
+
+<style>
+  .plate {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .plate img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--plate-pos);
+  }
+  @media (max-aspect-ratio: 3/4) {
+    .plate img {
+      object-position: var(--plate-pos-mobile);
+    }
+  }
+</style>

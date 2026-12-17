@@ -1,0 +1,17 @@
+---
+/**
+ * <link rel="preload"> for the LCP plate. Place in the layout's `head` slot.
+ * Uses the same AVIF srcset as <CinematicPlate>, so the browser reuses the response.
+ */
+import { media, type MediaId } from '../../config/media';
+import { buildResponsiveSet } from '../../utils/responsive-image';
+
+interface Props {
+  id: MediaId;
+}
+
+const asset = media[Astro.props.id];
+const set = await buildResponsiveSet(asset.src);
+---
+
+<link rel="preload" as="image" type="image/avif" imagesrcset={set.avif} imagesizes="100vw" fetchpriority="high" />

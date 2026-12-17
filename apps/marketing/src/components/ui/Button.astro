@@ -1,0 +1,40 @@
+---
+/**
+ * Pill CTA. Variants are contrast-checked against WCAG AA:
+ *  - primary: dark navy text (#0B1C2E) on teal (#1BB699) = 6.8:1. White on teal is only 2.6:1, so we never use it.
+ *  - ghost-dark: white text with a white hairline, for use over dark imagery/scrims.
+ */
+interface Props {
+  href: string;
+  variant?: 'primary' | 'ghost-dark';
+  size?: 'md' | 'sm';
+  class?: string;
+  [key: `data-${string}`]: string | undefined;
+}
+
+const { href, variant = 'primary', size = 'md', class: className, ...rest } = Astro.props;
+
+const variants = {
+  primary: 'bg-teal text-navy-deep hover:brightness-110 focus-visible:outline-white',
+  // Tinted + blurred fill so the label never sits on raw photography.
+  'ghost-dark':
+    'border border-white/55 bg-navy-deep/45 backdrop-blur-sm text-white hover:bg-navy-deep/65 hover:border-white focus-visible:outline-teal',
+};
+const sizes = {
+  md: 'px-6 py-3.5 text-[0.9375rem]',
+  sm: 'px-4.5 py-2.5 text-sm',
+};
+---
+
+<a
+  href={href}
+  class:list={[
+    'inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-3',
+    variants[variant],
+    sizes[size],
+    className,
+  ]}
+  {...rest}
+>
+  <slot />
+</a>

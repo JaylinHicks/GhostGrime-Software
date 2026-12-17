@@ -1,0 +1,72 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = 'GhostGrime: Business management for commercial cleaning companies',
+  description = 'Connect your crews, contracts, schedules, and finances in one intelligent platform built for commercial cleaning businesses.',
+} = Astro.props;
+
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL('/ghostgrime-logo.png', Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/png" href="/ghostgrime-icon.png" />
+    <meta name="theme-color" content="#112941" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!--
+      Deferred plates ([data-defer]) stay unfetched until the page has loaded and gone idle,
+      so they never compete with the LCP image. Inline so it applies before first paint;
+      without JS the class is never added and images load normally.
+      The scroll controller may release them earlier, as soon as the visitor scrolls.
+    -->
+    <script is:inline>
+      (function (d) {
+        var root = d.documentElement;
+        root.classList.add('js');
+        function release() {
+          root.classList.add('defer-released');
+        }
+        function idle() {
+          'requestIdleCallback' in window ? requestIdleCallback(release, { timeout: 2000 }) : setTimeout(release, 300);
+        }
+        d.readyState === 'complete' ? idle() : addEventListener('load', idle, { once: true });
+      })(document);
+    </script>
+
+    <!-- Self-hosted fonts (src/styles/fonts.css). Preloaded so text paints in-brand without a swap shift. -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/plus-jakarta-sans-latin-var.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/inter-latin-var.woff2" crossorigin />
+
+    <!-- Page-specific preloads (e.g. the LCP plate). -->
+    <slot name="head" />
+  </head>
+  <body>
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-navy"
+    >
+      Skip to content
+    </a>
+    <slot />
+  </body>
+</html>

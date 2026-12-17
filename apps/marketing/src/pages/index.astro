@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+import SiteNav from '../components/SiteNav.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import PlatePreload from '../components/cinematic/PlatePreload.astro';
+import Hero from '../sections/Hero.astro';
+import Placeholders from '../sections/Placeholders.astro';
+---
+
+<Base>
+  <PlatePreload id="GG-001" slot="head" />
+  <SiteNav />
+  <main id="main" tabindex="-1">
+    <Hero />
+    <!-- Chapters 02–09 go here. Chapter 02 continues from #chapter-01 (see chapter-01.config.ts). -->
+    <Placeholders />
+  </main>
+  <SiteFooter />
+</Base>

@@ -1,0 +1,68 @@
+/*
+ * GhostGrime design tokens
+ * Source of truth: apps/web/docs/ghostgrime_brand_frontend_design_system.md
+ *
+ * Usage:  @import '@ghostgrime/design-tokens/tokens.css';
+ *
+ * Font files are NOT loaded here. Each app loads Plus Jakarta Sans (600/700/800)
+ * and Inter (400/500/600) itself, e.g. via a Google Fonts <link> in the page head.
+ */
+:root {
+  /* ---------- Brand colors ---------- */
+  --color-brand-teal: #1bb699; /* Fresh Wipe Teal */
+  --color-brand-teal-hover: #159a81; /* Deep Wipe Teal */
+  --color-brand-navy: #112941; /* Midnight Navy */
+  --color-brand-navy-hover: #0b1c2e; /* Darker Navy */
+  --color-mint-tint: #e8f8f4; /* Soft Mint Wash */
+  --color-mint-border: #c6efe6; /* Mint Hairline */
+
+  /* ---------- Neutrals & surfaces ---------- */
+  --color-bg-canvas: #f7fafa; /* Spotless Canvas */
+  --color-surface-card: #ffffff; /* Pure White */
+  --color-border-subtle: #e2e8f0; /* Card Hairline */
+  --color-text-primary: #112941; /* Ink Navy */
+  --color-text-secondary: #475569; /* Slate Charcoal */
+  --color-text-muted: #64748b; /* Muted Slate */
+
+  /* ---------- Font families ---------- */
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-body: 'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  /* ---------- Type scale (desktop) ---------- */
+  --text-wordmark-size: 1.5rem;
+  --text-wordmark-tracking: -0.03em;
+
+  --text-h1-size: 3.5rem;
+  --text-h1-leading: 1.12;
+  --text-h1-tracking: -0.025em;
+
+  --text-h2-size: 2.25rem;
+  --text-h2-leading: 1.2;
+  --text-h2-tracking: -0.02em;
+
+  --text-h3-size: 1.25rem;
+  --text-h3-leading: 1.3;
+  --text-h3-tracking: -0.015em;
+
+  --text-subhead-size: 1.125rem;
+  --text-subhead-leading: 1.6;
+  --text-subhead-tracking: -0.005em;
+
+  --text-body-size: 0.9375rem;
+  --text-body-leading: 1.5;
+
+  --text-pill-size: 0.75rem;
+  --text-pill-tracking: 0.01em;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+
+  /* ---------- Shape & elevation ---------- */
+  --radius-card: 16px;
+  --radius-row: 12px;
+  --radius-pill: 9999px;
+  --shadow-card: 0 12px 32px -8px rgba(17, 41, 65, 0.08), 0 4px 12px -2px rgba(17, 41, 65, 0.04);
+}
