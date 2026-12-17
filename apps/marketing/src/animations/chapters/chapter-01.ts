@@ -1,12 +1,18 @@
 /**
- * Chapter 01: Enter the business (spec §5.1, §5.4 "V01 Entrance").
+ * Chapter 01: the Toy City video hero, scrubbed by native scroll.
  *
- * Still-image treatment of V01 until the video exists: a camera push on GG-001 toward the
- * lit entrance, then a mask shaped and placed like the real doorway opens into GG-002.
+ * One scrubbed timeline drives the frame index, the end-view pullback and the HTML overlays,
+ * so copy and picture can't drift apart. The poster <img> (LCP) stays visible until the canvas
+ * has drawn its first frame; frames start loading only after the page has loaded.
+ *
+ * On the hold, the profit/loss bubbles are pinned to the drawn frame (PinLayer) and shown
+ * once the last frame is on screen; the closing line follows. Both are class toggles, so
+ * their CSS entrance animations replay every time they reappear.
  */
 import { gsap, registerScene, type SceneBuilder } from '../scroll-controller';
-import { clampedPanToCenter, coverFocusPoint, parseObjectPosition } from '../focus';
-import { WESTBROOK_EXTERIOR_FRAMING } from '../../config/framing';
+import { FrameSequence } from '../frame-sequence';
+import { toyCityEndView } from '../frame-geometry';
+import { PinLayer } from '../pin-layer';
 import { CHAPTER_01 } from './chapter-01.config';
 
 export { CHAPTER_01 };
@@ -14,127 +20,134 @@ export { CHAPTER_01 };
 type Range = readonly [number, number];
 const dur = ([a, b]: Range) => b - a;
 
-/** Small extra push while the doorway opens, so the exterior never sits still. */
-const DOORWAY_DRIFT = 1.12;
-const RECEDE_PUSH = 1.12;
+/** Run once the page has loaded and gone idle, so frames never compete with the LCP poster. */
+function afterLoadIdle(fn: () => void): () => void {
+  let cancelled = false;
+  let idleId = 0;
+  const go = () => {
+    if (cancelled) return;
+    if ('requestIdleCallback' in window) idleId = window.requestIdleCallback(() => !cancelled && fn(), { timeout: 1500 });
+    else setTimeout(() => !cancelled && fn(), 200);
+  };
+  if (document.readyState === 'complete') go();
+  else window.addEventListener('load', go, { once: true });
+  return () => {
+    cancelled = true;
+    window.removeEventListener('load', go);
+    if (idleId && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
+  };
+}
 
 const buildChapter01: SceneBuilder = ({ section, q }) => {
-  const { beats, maxPush, scrub } = CHAPTER_01;
-  const exterior = q('[data-ch1-exterior]');
-  const exteriorImg = q<HTMLImageElement>('[data-ch1-exterior] img');
-  const scrim = q('[data-ch1-scrim]');
-  const copy = q('[data-ch1-copy]');
-  const body = q('[data-ch1-body]');
-  const cue = q('[data-ch1-cue]');
-  const lobby = q('[data-ch1-lobby]');
-  const lobbyPlate = q('[data-ch1-lobby-plate]');
-  const caption = q('[data-ch1-caption]');
+  const { beats, scrub, sequence } = CHAPTER_01;
+  const last = sequence.manifest.frameCount - 1;
 
-  const framing = WESTBROOK_EXTERIOR_FRAMING;
-  const viewport = () => ({ w: exterior.clientWidth, h: exterior.clientHeight });
-  const imageSize = () => ({ w: exteriorImg.naturalWidth || 3840, h: exteriorImg.naturalHeight || 2160 });
+  const canvas = q<HTMLCanvasElement>('[data-tc-canvas]');
+  const scrim = q('[data-tc-scrim]');
+  const copy = q('[data-tc-copy]');
+  const body = q('[data-tc-body]');
+  const cue = q('[data-tc-cue]');
+  const loader = q('[data-tc-loader]');
+  const pinsEl = q('[data-tc-pins]');
+  const stageBg = getComputedStyle(section).getPropertyValue('--color-brand-navy-hover').trim() || '#0b1c2e';
 
-  // Where the entrance is on screen at scale 1 (depends on viewport shape and object-position).
-  const focus = () =>
-    coverFocusPoint(viewport(), imageSize(), parseObjectPosition(getComputedStyle(exteriorImg).objectPosition), framing.focus ?? { x: 50, y: 50 });
+  let pins: PinLayer | null = null;
+  // Defined below; called from player callbacks, so declare first.
+  let syncOverlays = () => {};
 
-  // Pan toward center at a given scale, never revealing the plate's edges.
-  const pan = (scale: number, amount = 1) => clampedPanToCenter(viewport(), focus(), scale, amount);
+  const player = new FrameSequence({
+    canvas,
+    manifest: sequence.manifest,
+    basePath: sequence.basePath,
+    focusTrack: sequence.focusTrack,
+    endView: toyCityEndView,
+    background: stageBg,
+    onReady: () => {
+      section.dataset.sequenceReady = '';
+    },
+    onDraw: () => {
+      // Pins only matter on the hold; skip the work (and any style churn) while the video plays.
+      if (state.view > 0) pins?.layout();
+      syncOverlays();
+    },
+    onProgress: (loaded, total) => {
+      loader.style.setProperty('--progress', String(loaded / total));
+      if (loaded === total) loader.dataset.done = '';
+    },
+  });
+  const state = { frame: 0, view: 0 };
+  pins = new PinLayer(pinsEl, () => player.rect());
 
-  // The doorway's on-screen rectangle at the end of the approach, as a clip-path inset.
-  const doorInset = () => {
-    const v = viewport();
-    const img = imageSize();
-    const cover = Math.max(v.w / img.w, v.h / img.h);
-    const p = focus();
-    const d = pan(maxPush);
-    const ap = framing.aperture ?? { w: 8, h: 16 };
-    const hw = ((ap.w / 100) * img.w * cover * maxPush) / 2;
-    const hh = ((ap.h / 100) * img.h * cover * maxPush) / 2;
-    const cx = p.x + d.x;
-    const cy = p.y + d.y;
-    const px = (n: number) => `${Math.max(0, n).toFixed(1)}px`;
-    return `inset(${px(cy - hh)} ${px(v.w - (cx + hw))} ${px(v.h - (cy + hh))} ${px(cx - hw)} round 4px)`;
-  };
+  const render = () => player.render(state.frame);
+  const setView = () => player.setViewMix(state.view);
+  render();
 
-  // Every tween is fromTo with explicit start values. invalidateOnRefresh (needed so the
-  // geometry is recomputed on resize) re-records start values, and a plain .to() refreshed
-  // mid-scroll would capture a half-animated state and never return to it.
+  // Start loading after load + idle, or as soon as the visitor starts scrolling.
+  const cancelIdle = afterLoadIdle(() => player.start());
+  const onScroll = () => player.start();
+  window.addEventListener('scroll', onScroll, { once: true, passive: true });
+
+  // Every tween is fromTo with explicit start values, so a refresh mid-scroll can't capture
+  // a half-animated state (see the same note in prototypes/westbrook.ts).
   const tl: gsap.core.Timeline = gsap.timeline({
     defaults: { ease: 'none' },
+    onUpdate: () => syncOverlays(),
     scrollTrigger: {
       trigger: section,
       start: 'top top',
       end: 'bottom bottom',
       scrub,
       invalidateOnRefresh: true,
-      // After a refresh, fromTo tweens re-apply their start state; re-render the current
-      // frame so a refresh mid-scene (e.g. the window load event) can't leave it stale.
       onRefresh: (self) => {
         tl.progress(0, true).progress(self.progress, true);
+        // progress() above suppresses onUpdate, so push the restored frame and view into the
+        // player ourselves (otherwise a resize on the hold leaves the end view un-applied).
+        render();
+        setView();
+        syncOverlays();
       },
     },
   });
 
-  tl.set(exterior, { transformOrigin: () => `${focus().x}px ${focus().y}px` }, 0)
-    // Keep the timeline's total length at exactly 1 so positions read as progress.
-    .set({}, {}, 1)
+  tl.set({}, {}, 1) // total length exactly 1, so positions read as progress
 
-    // 0–15% hold. The scroll cue fades early so it doesn't linger.
-    .fromTo(cue, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.06 }, 0.02)
+    // The picture: frame index follows scroll linearly across the frames beat.
+    .fromTo(state, { frame: 0 }, { frame: last, duration: dur(beats.frames), onUpdate: render }, beats.frames[0])
 
-    // 15–35% text recedes with light parallax; the camera starts to move.
-    .fromTo(copy, { y: 0, autoAlpha: 1 }, { y: -70, autoAlpha: 0, duration: dur(beats.recede) }, beats.recede[0])
-    .fromTo(body, { y: 0 }, { y: -24, duration: dur(beats.recede) }, beats.recede[0])
-    .fromTo(scrim, { autoAlpha: 1 }, { autoAlpha: 0, duration: dur(beats.recede) }, beats.recede[0])
-    .fromTo(
-      exterior,
-      { scale: 1, x: 0, y: 0 },
-      {
-        scale: RECEDE_PUSH,
-        x: () => pan(RECEDE_PUSH, 0.25).x,
-        y: () => pan(RECEDE_PUSH, 0.25).y,
-        duration: dur(beats.recede),
-      },
-      beats.recede[0],
-    )
+    // Intro: scroll cue goes first, then the copy lifts away with light parallax.
+    .fromTo(cue, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.03 }, 0.005)
+    .fromTo(copy, { y: 0, autoAlpha: 1 }, { y: -60, autoAlpha: 0, duration: dur(beats.introOut) }, beats.introOut[0])
+    .fromTo(body, { y: 0 }, { y: -20, duration: dur(beats.introOut) }, beats.introOut[0])
+    .fromTo(scrim, { autoAlpha: 1 }, { autoAlpha: 0, duration: dur(beats.introOut) + 0.03 }, beats.introOut[0])
 
-    // 35–60% approach the doorway, accelerating into it.
-    .fromTo(
-      exterior,
-      { scale: RECEDE_PUSH, x: () => pan(RECEDE_PUSH, 0.25).x, y: () => pan(RECEDE_PUSH, 0.25).y },
-      {
-        scale: maxPush,
-        x: () => pan(maxPush).x,
-        y: () => pan(maxPush).y,
-        duration: dur(beats.approach),
-        ease: 'power1.in',
-        immediateRender: false,
-      },
-      beats.approach[0],
-    )
+    // Hold: ease from the laptop close-up to the end view that shows every building.
+    .fromTo(state, { view: 0 }, { view: 1, duration: dur(beats.pullback), ease: 'power2.inOut', onUpdate: setView }, beats.pullback[0]);
 
-    // 60–75% doorway: the exterior drifts in a little more (scaling about the door keeps it
-    // in place) while the lobby opens from the door's exact on-screen rectangle.
-    .fromTo(
-      exterior,
-      { scale: maxPush },
-      { scale: maxPush * DOORWAY_DRIFT, duration: 1 - beats.doorway[0], ease: 'power1.out', immediateRender: false },
-      beats.doorway[0],
-    )
-    .fromTo(lobby, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.012 }, beats.doorway[0] - 0.006)
-    .fromTo(
-      lobby,
-      { clipPath: () => doorInset() },
-      { clipPath: 'inset(0px 0px 0px 0px round 0px)', duration: dur(beats.doorway) + 0.05, ease: 'power2.inOut' },
-      beats.doorway[0],
-    )
-    .fromTo(lobbyPlate, { scale: 1.35 }, { scale: 1, duration: 1 - beats.doorway[0], ease: 'power2.out' }, beats.doorway[0])
+  // Bubbles need the real last frame on screen (not a nearby stand-in while loading).
+  syncOverlays = () => {
+    const p = tl.progress();
+    pins?.setShown(player.drawnFrame === last && p >= beats.pins);
+    section.toggleAttribute('data-closing', p > beats.closing);
+  };
+  syncOverlays();
+  // Enable overlay transitions after the hidden state has been painted (see Hero.astro).
+  const armId = requestAnimationFrame(() => requestAnimationFrame(() => (section.dataset.armed = '')));
 
-    // 75–100% interior reveal: caption settles in, then the frame holds for the handoff.
-    .fromTo(caption, { autoAlpha: 0, y: 32 }, { autoAlpha: 1, y: 0, duration: 0.13, ease: 'power2.out' }, beats.reveal[0] + 0.03);
-
-  return { timeline: tl };
+  return {
+    timeline: tl,
+    // Called when gsap.matchMedia reverts the scene (e.g. reduced motion switched on).
+    cleanup: () => {
+      cancelIdle();
+      cancelAnimationFrame(armId);
+      delete section.dataset.armed;
+      window.removeEventListener('scroll', onScroll);
+      pins?.destroy();
+      pins = null;
+      player.destroy();
+      delete section.dataset.sequenceReady;
+      section.removeAttribute('data-closing');
+    },
+  };
 };
 
 registerScene(CHAPTER_01.sceneKey, buildChapter01);

@@ -1,0 +1,32 @@
+{
+  "id": "toy-city",
+  "version": "v1",
+  "frameCount": 180,
+  "width": 1920,
+  "height": 1080,
+  "source": {
+    "file": "TOY_CITY_ai_v4_joined_1080p_1.mp4",
+    "duration": 18.041667
+  },
+  "sizes": [
+    {
+      "name": "sm",
+      "width": 960,
+      "height": 540,
+      "totalBytes": 3415990
+    },
+    {
+      "name": "md",
+      "width": 1280,
+      "height": 720,
+      "totalBytes": 4783308
+    },
+    {
+      "name": "lg",
+      "width": 1920,
+      "height": 1080,
+      "totalBytes": 7791884
+    }
+  ],
+  "generatedAt": "2026-12-17T14:05:43.386Z"
+}

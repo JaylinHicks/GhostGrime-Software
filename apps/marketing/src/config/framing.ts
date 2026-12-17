@@ -30,3 +30,11 @@ export const WESTBROOK_EXTERIOR_FRAMING: Framing = {
 };
 
 export const CENTERED_FRAMING: Framing = { desktop: '50% 50%', mobile: '50% 50%' };
+
+/**
+ * Toy City posters (Chapter 1). The first must equal the canvas focus track at frame 0, so the
+ * poster → canvas swap never jumps. The last shows the end view (animations/frame-geometry.ts
+ * END_VIEW.focusX), where the profit/loss bubbles sit; portrait placement is done in Hero.astro.
+ */
+export const TOY_CITY_FIRST_FRAMING: Framing = { desktop: '58% 50%', mobile: '58% 50%' };
+export const TOY_CITY_LAST_FRAMING: Framing = { desktop: '46% 50%', mobile: '46% 50%' };

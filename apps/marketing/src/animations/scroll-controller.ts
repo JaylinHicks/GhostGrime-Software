@@ -21,6 +21,8 @@ export interface SceneContext {
 
 export interface SceneHandle {
   timeline: gsap.core.Timeline;
+  /** Releases anything GSAP doesn't own (players, listeners). Runs when the scene is reverted. */
+  cleanup?: () => void;
 }
 
 /** Builds a chapter's scrubbed timeline. Runs inside gsap.matchMedia, so it is auto-reverted. */
@@ -97,12 +99,13 @@ export function mountScenes(root: ParentNode = document): () => void {
     if (!builder) continue;
 
     mm.add(MOTION_OK, () => {
+      let handle: SceneHandle | undefined;
       try {
         // data-ready switches the CSS to the layered, sticky layout. Set it before building
         // so ScrollTrigger measures the final section height.
         section.dataset.ready = '';
         releaseDeferredPlatesOnScroll(section);
-        const handle = builder(makeContext(section));
+        handle = builder(makeContext(section));
         handles.set(key, handle);
       } catch (error) {
         // Fail safe: fall back to the static stacked layout rather than a broken scene.
@@ -110,6 +113,7 @@ export function mountScenes(root: ParentNode = document): () => void {
         console.error(error);
       }
       return () => {
+        handle?.cleanup?.();
         delete section.dataset.ready;
         handles.delete(key);
       };
