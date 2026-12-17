@@ -1,12 +1,18 @@
 /**
  * Chapter 01: the Toy City video hero, scrubbed by native scroll.
  *
- * One scrubbed timeline drives both the frame index and the HTML overlays, so copy and
- * picture can't drift apart. The poster <img> (LCP) stays visible until the canvas has
- * drawn its first frame; frames start loading only after the page has loaded.
+ * One scrubbed timeline drives the frame index, the end-view pullback and the HTML overlays,
+ * so copy and picture can't drift apart. The poster <img> (LCP) stays visible until the canvas
+ * has drawn its first frame; frames start loading only after the page has loaded.
+ *
+ * On the hold, the profit/loss bubbles are pinned to the drawn frame (PinLayer) and shown
+ * once the last frame is on screen; the closing line follows. Both are class toggles, so
+ * their CSS entrance animations replay every time they reappear.
  */
 import { gsap, registerScene, type SceneBuilder } from '../scroll-controller';
 import { FrameSequence } from '../frame-sequence';
+import { toyCityEndView } from '../frame-geometry';
+import { PinLayer } from '../pin-layer';
 import { CHAPTER_01 } from './chapter-01.config';
 
 export { CHAPTER_01 };
@@ -41,20 +47,39 @@ const buildChapter01: SceneBuilder = ({ section, q }) => {
   const copy = q('[data-tc-copy]');
   const body = q('[data-tc-body]');
   const cue = q('[data-tc-cue]');
-  const outro = q('[data-tc-outro]');
-  const outroCopy = q('[data-tc-outro-copy]');
+  const loader = q('[data-tc-loader]');
+  const pinsEl = q('[data-tc-pins]');
+  const stageBg = getComputedStyle(section).getPropertyValue('--color-brand-navy-hover').trim() || '#0b1c2e';
+
+  let pins: PinLayer | null = null;
+  // Defined below; called from player callbacks, so declare first.
+  let syncOverlays = () => {};
 
   const player = new FrameSequence({
     canvas,
     manifest: sequence.manifest,
     basePath: sequence.basePath,
     focusTrack: sequence.focusTrack,
+    endView: toyCityEndView,
+    background: stageBg,
     onReady: () => {
       section.dataset.sequenceReady = '';
     },
+    onDraw: () => {
+      // Pins only matter on the hold; skip the work (and any style churn) while the video plays.
+      if (state.view > 0) pins?.layout();
+      syncOverlays();
+    },
+    onProgress: (loaded, total) => {
+      loader.style.setProperty('--progress', String(loaded / total));
+      if (loaded === total) loader.dataset.done = '';
+    },
   });
-  const state = { frame: 0 };
+  const state = { frame: 0, view: 0 };
+  pins = new PinLayer(pinsEl, () => player.rect());
+
   const render = () => player.render(state.frame);
+  const setView = () => player.setViewMix(state.view);
   render();
 
   // Start loading after load + idle, or as soon as the visitor starts scrolling.
@@ -66,6 +91,7 @@ const buildChapter01: SceneBuilder = ({ section, q }) => {
   // a half-animated state (see the same note in prototypes/westbrook.ts).
   const tl: gsap.core.Timeline = gsap.timeline({
     defaults: { ease: 'none' },
+    onUpdate: () => syncOverlays(),
     scrollTrigger: {
       trigger: section,
       start: 'top top',
@@ -74,6 +100,11 @@ const buildChapter01: SceneBuilder = ({ section, q }) => {
       invalidateOnRefresh: true,
       onRefresh: (self) => {
         tl.progress(0, true).progress(self.progress, true);
+        // progress() above suppresses onUpdate, so push the restored frame and view into the
+        // player ourselves (otherwise a resize on the hold leaves the end view un-applied).
+        render();
+        setView();
+        syncOverlays();
       },
     },
   });
@@ -89,23 +120,32 @@ const buildChapter01: SceneBuilder = ({ section, q }) => {
     .fromTo(body, { y: 0 }, { y: -20, duration: dur(beats.introOut) }, beats.introOut[0])
     .fromTo(scrim, { autoAlpha: 1 }, { autoAlpha: 0, duration: dur(beats.introOut) + 0.03 }, beats.introOut[0])
 
-    // Outro: the tagline settles in as the city lights up, then holds.
-    .fromTo(outro, { autoAlpha: 0 }, { autoAlpha: 1, duration: dur(beats.outroIn) * 0.6 }, beats.outroIn[0])
-    .fromTo(
-      outroCopy,
-      { y: 28, autoAlpha: 0 },
-      { y: 0, autoAlpha: 1, duration: dur(beats.outroIn), ease: 'power2.out' },
-      beats.outroIn[0],
-    );
+    // Hold: ease from the laptop close-up to the end view that shows every building.
+    .fromTo(state, { view: 0 }, { view: 1, duration: dur(beats.pullback), ease: 'power2.inOut', onUpdate: setView }, beats.pullback[0]);
+
+  // Bubbles need the real last frame on screen (not a nearby stand-in while loading).
+  syncOverlays = () => {
+    const p = tl.progress();
+    pins?.setShown(player.drawnFrame === last && p >= beats.pins);
+    section.toggleAttribute('data-closing', p > beats.closing);
+  };
+  syncOverlays();
+  // Enable overlay transitions after the hidden state has been painted (see Hero.astro).
+  const armId = requestAnimationFrame(() => requestAnimationFrame(() => (section.dataset.armed = '')));
 
   return {
     timeline: tl,
     // Called when gsap.matchMedia reverts the scene (e.g. reduced motion switched on).
     cleanup: () => {
       cancelIdle();
+      cancelAnimationFrame(armId);
+      delete section.dataset.armed;
       window.removeEventListener('scroll', onScroll);
+      pins?.destroy();
+      pins = null;
       player.destroy();
       delete section.dataset.sequenceReady;
+      section.removeAttribute('data-closing');
     },
   };
 };

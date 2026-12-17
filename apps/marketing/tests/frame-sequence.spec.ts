@@ -4,6 +4,8 @@ import path from 'node:path';
 import { focusAt, loadOrder, pickSize } from '../src/animations/frame-sequence';
 import { CHAPTER_01 } from '../src/animations/chapters/chapter-01.config';
 import { TOY_CITY_FIRST_FRAMING, TOY_CITY_LAST_FRAMING } from '../src/config/framing';
+import { END_VIEW, coverRect, toyCityEndView } from '../src/animations/frame-geometry';
+import { describePins, toyCityPins } from '../src/data/toyCityPins';
 
 // Pure-function and asset checks; no browser needed.
 const { manifest, focusTrack } = CHAPTER_01.sequence;
@@ -38,12 +40,11 @@ test.describe('focusAt', () => {
     expect(focusAt(undefined, 5)).toBe(50);
   });
 
-  test('posters match the canvas focus at the first and last frame (no jump on swap)', () => {
+  test('first poster matches the canvas at frame 0; last poster matches the end view', () => {
     const x = (pos: string) => Number.parseFloat(pos);
     expect(focusAt(focusTrack, 0)).toBe(x(TOY_CITY_FIRST_FRAMING.desktop));
     expect(focusAt(focusTrack, 0)).toBe(x(TOY_CITY_FIRST_FRAMING.mobile));
-    expect(focusAt(focusTrack, manifest.frameCount - 1)).toBe(x(TOY_CITY_LAST_FRAMING.desktop));
-    expect(focusAt(focusTrack, manifest.frameCount - 1)).toBe(x(TOY_CITY_LAST_FRAMING.mobile));
+    expect(x(TOY_CITY_LAST_FRAMING.desktop)).toBe(END_VIEW.focusX);
   });
 });
 
@@ -85,5 +86,45 @@ test.describe('frame assets', () => {
       const total = files.reduce((n, f) => n + fs.statSync(path.join(dir, s.name, f)).size, 0);
       expect(total, s.name).toBeLessThan(budget[s.name]);
     }
+  });
+});
+
+test.describe('end view geometry', () => {
+  const frame = { w: 1920, h: 1080 };
+
+  test('landscape: cover, centred on 46% of the frame', () => {
+    const r = toyCityEndView({ w: 1440, h: 900 }, frame);
+    expect(r).toEqual(coverRect({ w: 1440, h: 900 }, frame, 46, 50));
+    expect(r.h).toBeCloseTo(900);
+  });
+
+  test('portrait: 1.45× the stage width with 46% of the frame at the screen centre', () => {
+    const r = toyCityEndView({ w: 390, h: 844 }, frame);
+    expect(r.w).toBeCloseTo(390 * 1.45);
+    expect(r.h).toBeCloseTo((390 * 1.45 * 9) / 16);
+    expect(r.x + 0.46 * r.w).toBeCloseTo(195);
+  });
+
+  test('every pin anchor is on screen in the end view at the acceptance sizes', () => {
+    for (const stage of [{ w: 1440, h: 810 }, { w: 1280, h: 800 }, { w: 1024, h: 768 }, { w: 768, h: 1024 }, { w: 390, h: 844 }]) {
+      const r = toyCityEndView(stage, frame);
+      for (const p of toyCityPins) {
+        const left = r.x + (p.x / 100) * r.w;
+        const top = r.y + (p.y / 100) * r.h;
+        expect(left, `${stage.w}x${stage.h} pin ${p.value}`).toBeGreaterThan(0);
+        expect(left).toBeLessThan(stage.w);
+        expect(top).toBeGreaterThan(0);
+        expect(top).toBeLessThan(stage.h);
+      }
+    }
+  });
+});
+
+test.describe('toyCityPins', () => {
+  test('summary sentence is generated from the data', () => {
+    expect(describePins(toyCityPins)).toBe(
+      'Five contracts are profitable; Westbrook Office Center loses $900 a month and Northgate Labs runs at −6% margin.',
+    );
+    expect(describePins([{ x: 0, y: 0, kind: 'gain', value: '+1%' }])).toBe('One contract is profitable.');
   });
 });

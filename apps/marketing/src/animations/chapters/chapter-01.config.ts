@@ -7,10 +7,14 @@
  *   0–25    fog, a cleaning van's headlights approach   → hero copy
  *   25–95   the van arrives and opens on its racks
  *   95–160  crane up: the street is a model city on an owner's desk; a hand moves the van
- *   160–179 the laptop wakes on GhostGrime and the buildings light up → tagline + CTA
+ *   160–179 the laptop wakes on GhostGrime and the buildings light up
+ *   hold    the camera eases to the end view; profit/loss bubbles pop over the buildings
+ *           (src/data/toyCityPins.ts), then the closing line and CTAs
  */
 import manifest from '../../../public/frames/toy-city/v1/manifest.json' with { type: 'json' };
 import type { FocusTrack, FrameManifest } from '../frame-sequence';
+
+const PLAY = 0.82;
 
 /** Handoff contract for Chapter 2. Keep these stable. */
 export const CHAPTER_01 = {
@@ -48,14 +52,21 @@ export const CHAPTER_01 = {
     ] satisfies FocusTrack,
   },
 
-  /** Progress ranges (0–1) of the scrubbed timeline. */
+  /** Share of the scroll over which the video plays; the rest holds the last frame. */
+  play: PLAY,
+
+  /** Progress ranges / thresholds (0–1) of the scrubbed timeline. */
   beats: {
     /** Hero copy holds, then lifts away as the van emerges from the fog. */
     introOut: [0.03, 0.11],
-    /** The video plays across this range; the rest holds the last frame. */
-    frames: [0, 0.88],
-    /** Tagline and CTA settle in over the lit city. */
-    outroIn: [0.86, 0.95],
+    /** The video plays across this range. */
+    frames: [0, PLAY],
+    /** On the last frame, the framing eases to the end view (frame-geometry.ts toyCityEndView). */
+    pullback: [PLAY, PLAY + 0.03],
+    /** Bubbles appear once the last frame is showing and progress reaches this. */
+    pins: PLAY + 0.03,
+    /** The closing line and CTAs fade in past this. */
+    closing: PLAY + 0.1,
   },
 
   /** Scrub smoothing in seconds (spec: "short scrub smoothing"). */

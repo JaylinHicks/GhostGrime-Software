@@ -46,6 +46,7 @@ src/
 
 - **Progressive enhancement.** Without JS, or with `prefers-reduced-motion: reduce`, each scene renders as stacked full-viewport panels with all text and CTAs. When a scene's controller mounts it sets `data-ready`, and CSS switches to the layered sticky layout. Native scrolling drives progress: no scroll-jacking, no GSAP pinning.
 - **Video chapters** play a pre-extracted frame sequence on a `<canvas>`, scrubbed by the same scroll timeline as the copy. The first-frame poster is the LCP image and stays visible until the canvas draws; frames load only after the page has loaded (or on first scroll), coarse-to-fine, from the size that fits the screen. Reduced motion and no-JS get static first/last-frame posters and never download frames.
+- **Profit/loss bubbles** on the Chapter 1 hold are HTML over the canvas, never baked into frames. Edit their values, labels and roof positions (percent of the frame) in `src/data/toyCityPins.ts`; the screen-reader summary is generated from the same data. `animations/pin-layer.ts` pins them to the drawn frame rectangle (`frame-geometry.ts`), keeps them inside the screen and apart from each other.
 - **Adding a chapter:** create `sections/<Name>.astro` using `<ScrollScene>` + `<CinematicPlate>`, write `animations/chapters/chapter-NN.ts` that calls `registerScene()`, and import it from the section's `<script>`. Use `fromTo` tweens with explicit start values (see the comment in `chapter-01.ts`).
 
 ## Media

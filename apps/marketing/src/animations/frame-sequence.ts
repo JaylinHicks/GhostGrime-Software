@@ -12,8 +12,13 @@
  * - Always draws the nearest loaded frame, so the canvas is never blank once frame 0 is in.
  * - Cover-fits like CSS `object-fit: cover`, with an optional per-frame horizontal focus track
  *   (object-position x%) so narrow screens can follow the subject across the shot.
+ * - An optional end view (`endView` + `setViewMix`) eases the framing to a different rectangle,
+ *   e.g. pulling back on portrait screens to show the whole last frame. Uncovered areas are
+ *   filled with `background` and the frame's edges fade into it.
+ * - `rect()` / `onDraw` report the drawn rectangle, so overlays can pin to the picture.
  * - Exposes `data-frame` / `data-frames-loaded` on the canvas for tests and debugging.
  */
+import { coverRect, lerpRect, type Rect, type Size } from './frame-geometry';
 
 export interface FrameSize {
   name: string;
@@ -45,6 +50,14 @@ export interface FrameSequenceOptions {
   concurrency?: number;
   /** Called once, when the first frame has been drawn (hide the poster then). */
   onReady?: () => void;
+  /** Called after every draw with the frame's rectangle in CSS px (relative to the canvas). */
+  onDraw?: (rect: Rect, frame: number) => void;
+  /** Loading progress, for a loading bar. */
+  onProgress?: (loaded: number, total: number) => void;
+  /** Alternative framing that `setViewMix(t)` blends toward (t = 1 → fully this rect). */
+  endView?: (stage: Size, frame: Size) => Rect;
+  /** Fill for areas the frame doesn't cover (only when an end view letterboxes it). */
+  background?: string;
 }
 
 const MAX_DPR = 2;
@@ -113,7 +126,11 @@ export class FrameSequence {
   private started = false;
   private destroyed = false;
   private current = 0;
-  private drawn = { frame: -1, w: 0, h: 0 };
+  private drawn = { frame: -1, key: '' };
+  private viewMix = 0;
+  private lastRect: Rect | null = null;
+  private cssSize: Size = { w: 1, h: 1 };
+  private loadedCount = 0;
   private ready = false;
   private resizeObserver: ResizeObserver | null = null;
 
@@ -139,6 +156,24 @@ export class FrameSequence {
     this.size = this.chooseSize();
     this.queue = loadOrder(this.count);
     this.pump();
+  }
+
+  /** Blend between the default framing (0) and `endView` (1). */
+  setViewMix(t: number): void {
+    const v = Math.min(1, Math.max(0, t));
+    if (v === this.viewMix) return;
+    this.viewMix = v;
+    this.draw(false);
+  }
+
+  /** The last drawn frame rectangle in CSS px relative to the canvas, or null before the first draw. */
+  rect(): Rect | null {
+    return this.lastRect;
+  }
+
+  /** Index of the frame currently on screen (-1 before the first draw). */
+  get drawnFrame(): number {
+    return this.drawn.frame;
   }
 
   /** Show the frame for a (fractional) index. Cheap when nothing changed. */
@@ -201,7 +236,9 @@ export class FrameSequence {
         if (this.destroyed) return;
         if (ok) {
           this.loaded[i] = true;
-          this.canvas.dataset.framesLoaded = String(this.loaded.filter(Boolean).length);
+          this.loadedCount++;
+          this.canvas.dataset.framesLoaded = String(this.loadedCount);
+          this.opts.onProgress?.(this.loadedCount, this.count);
           // Redraw if this frame is closer to the wanted one than what's on screen.
           const want = Math.round(this.current);
           if (Math.abs(i - want) < Math.abs(this.drawn.frame - want) || this.drawn.frame < 0) this.draw(true);
@@ -234,6 +271,7 @@ export class FrameSequence {
   /** Size the backing store to the element × DPR. Returns true if it changed. */
   private fitCanvas(): boolean {
     const rect = this.canvas.getBoundingClientRect();
+    this.cssSize = { w: Math.max(1, rect.width), h: Math.max(1, rect.height) };
     const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
@@ -243,34 +281,65 @@ export class FrameSequence {
     return true;
   }
 
+  /** Frame rectangle in CSS px for the current frame position and view mix. */
+  private computeRect(): Rect {
+    const stage = this.cssSize;
+    const frame = { w: this.opts.manifest.width, h: this.opts.manifest.height };
+    const base = coverRect(stage, frame, focusAt(this.opts.focusTrack, this.current), this.opts.focusY ?? 50);
+    if (!this.opts.endView || this.viewMix <= 0) return base;
+    return lerpRect(base, this.opts.endView(stage, frame), this.viewMix);
+  }
+
   private draw(force: boolean): void {
     const frame = this.nearestLoaded(Math.round(this.current));
     if (frame < 0) return;
     const { width: cw, height: ch } = this.canvas;
-    // Focus can change between whole frames (fractional index), so compare it too.
-    const fx = focusAt(this.opts.focusTrack, this.current);
-    if (!force && frame === this.drawn.frame && cw === this.drawn.w && ch === this.drawn.h && fx === this.lastFx) return;
+    const r = this.computeRect();
+    const key = `${cw}x${ch}|${r.x.toFixed(2)},${r.y.toFixed(2)},${r.w.toFixed(2)}`;
+    if (!force && frame === this.drawn.frame && key === this.drawn.key) return;
 
-    const img = this.images[frame]!;
-    const iw = img.naturalWidth;
-    const ih = img.naturalHeight;
-    const scale = Math.max(cw / iw, ch / ih);
-    const dw = iw * scale;
-    const dh = ih * scale;
-    // object-position semantics: x% of the overflow goes to the left.
-    const dx = (cw - dw) * (fx / 100);
-    const dy = (ch - dh) * ((this.opts.focusY ?? 50) / 100);
-    this.ctx.imageSmoothingQuality = 'high';
-    this.ctx.drawImage(img, dx, dy, dw, dh);
+    // CSS px → backing-store px.
+    const k = cw / this.cssSize.w;
+    const dx = r.x * k;
+    const dy = r.y * k;
+    const dw = r.w * k;
+    const dh = r.h * k;
+    const ctx = this.ctx;
+    const covers = dx <= 0.5 && dy <= 0.5 && dx + dw >= cw - 0.5 && dy + dh >= ch - 0.5;
+    const bg = this.opts.background ?? '#000';
+    if (!covers) {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, cw, ch);
+    }
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.images[frame]!, dx, dy, dw, dh);
+    if (!covers) this.fadeEdges(dx, dy, dw, dh, bg);
 
-    this.drawn = { frame, w: cw, h: ch };
-    this.lastFx = fx;
+    this.drawn = { frame, key };
+    this.lastRect = r;
     this.canvas.dataset.frame = String(frame);
+    this.opts.onDraw?.(r, frame);
     if (!this.ready) {
       this.ready = true;
       this.opts.onReady?.();
     }
   }
 
-  private lastFx = Number.NaN;
+  /** Soften letterboxed edges so the frame melts into the background instead of a hard line. */
+  private fadeEdges(x: number, y: number, w: number, h: number, bg: string): void {
+    const ctx = this.ctx;
+    const band = h * 0.14;
+    const { width: cw, height: ch } = this.canvas;
+    const edge = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, bg);
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+    if (y > 0.5) edge(0, y, 0, y + band, 0, y, cw, band);
+    if (y + h < ch - 0.5) edge(0, y + h, 0, y + h - band, 0, y + h - band, cw, band);
+    if (x > 0.5) edge(x, 0, x + band, 0, x, 0, band, ch);
+    if (x + w < cw - 0.5) edge(x + w, 0, x + w - band, 0, x + w - band, 0, band, ch);
+  }
 }

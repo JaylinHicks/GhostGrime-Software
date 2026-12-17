@@ -3,11 +3,13 @@
  * Chapter 01: the Toy City video hero, scrubbed by scroll (canvas frame sequence).
  *
  * Panel 1 (intro): first-frame poster (LCP) + canvas + hero copy, the page's only H1.
- * Panel 2 (outro): last-frame poster + tagline and CTAs.
+ * Panel 2 (outro): last-frame poster + profit/loss bubbles + closing line and CTAs.
+ *   Bubble data: src/data/toyCityPins.ts. Positioning: src/animations/pin-layer.ts.
  *
  * Animated mode (motion allowed + JS): panels are layered in a sticky stage; the canvas plays
  * the frames over the poster; the outro poster is never fetched (the canvas shows that frame).
- * Static mode (no JS / reduced motion): the two posters stack as normal panels with a fade.
+ * Static mode (no JS / reduced motion): the two posters stack as normal panels with a fade;
+ * with JS, the bubbles appear (no animation) over the last-frame poster.
  *
  * Animation: src/animations/chapters/chapter-01.ts. Frames: public/frames/toy-city/v1.
  */
@@ -16,6 +18,15 @@ import CinematicPlate from '../components/cinematic/CinematicPlate.astro';
 import Button from '../components/ui/Button.astro';
 import { CHAPTER_01 } from '../animations/chapters/chapter-01.config';
 import { REQUEST_DEMO_HREF, EXPLORE_PLATFORM_HREF } from '../config/site';
+import { toyCityPins, describePins } from '../data/toyCityPins';
+
+// Entrance order: gains first, 90 ms apart; losses land last (+700 ms, then +350 ms each).
+let gainIndex = 0;
+let lossIndex = 0;
+const pins = toyCityPins.map((pin) => ({
+  ...pin,
+  delay: pin.kind === 'gain' ? 90 * gainIndex++ : 700 + 350 * lossIndex++,
+}));
 
 const SEQUENCE_LABEL =
   'Animation: on a foggy night a cleaning van pulls up to an office building and opens its side door on shelves of supplies. ' +
@@ -28,6 +39,7 @@ const SEQUENCE_LABEL =
   <div class="scene-panel tc-intro">
     <CinematicPlate id="toy-city-first" priority data-tc-poster />
     <canvas class="tc-canvas" data-tc-canvas role="img" aria-label={SEQUENCE_LABEL}></canvas>
+    <div class="tc-loader" data-tc-loader aria-hidden="true"></div>
     <div class="tc-scrim" data-tc-scrim aria-hidden="true"></div>
 
     <div class="relative z-10 mx-auto flex h-full max-w-[1280px] items-center px-6 pt-18 lg:px-10">
@@ -59,11 +71,37 @@ const SEQUENCE_LABEL =
   <!-- Panel 2: outro -->
   <div class="scene-panel tc-outro" data-tc-outro data-fade>
     <CinematicPlate id="toy-city-last" data-tc-end-plate data-defer />
-    <div class="tc-outro-scrim" aria-hidden="true"></div>
-    <div class="relative z-10 mx-auto flex h-full max-w-[1280px] items-end px-6 pb-16 lg:px-10 lg:pb-20">
-      <div class="tc-outro-copy max-w-[34rem]" data-tc-outro-copy>
-        <h2 class="tc-tagline text-white">Less grime. <span class="block text-mint-line">More growth.</span></h2>
-        <div class="mt-7 flex flex-wrap gap-3">
+    <div class="tc-outro-scrim" data-tc-outro-scrim aria-hidden="true"></div>
+
+    <!-- Profit/loss bubbles, pinned to roofs in the frame. Decorative: the sentence below carries the content. -->
+    <div class="tc-pins" data-tc-pins aria-hidden="true">
+      {
+        pins.map((pin) => (
+          <div class="tc-pin" data-pin data-kind={pin.kind} data-x={pin.x} data-y={pin.y} style={`--delay: ${pin.delay}ms`}>
+            <div class="tc-bubble" data-bubble>
+              {pin.kind === 'gain' ? (
+                pin.value
+              ) : (
+                <>
+                  <span class="tc-bubble-value">{pin.value}</span>
+                  {pin.label && <span class="tc-bubble-label">{pin.label}</span>}
+                </>
+              )}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+    <p class="sr-only" data-tc-pins-summary>{describePins(toyCityPins)}</p>
+
+    <div class="relative z-10 mx-auto flex h-full max-w-[1280px] items-end justify-center px-6 pb-14 lg:px-10 lg:pb-16">
+      <div class="tc-outro-copy max-w-[44rem] text-center" data-tc-outro-copy>
+        <!-- Placeholder copy (brief): replace when final messaging is approved. -->
+        <h2 class="tc-closing text-white">
+          Two of these buildings are costing you money.
+          <span class="block text-mint-line">GhostGrime finds them before the month closes.</span>
+        </h2>
+        <div class="mt-6 flex flex-wrap justify-center gap-3">
           <Button href={REQUEST_DEMO_HREF} data-cta="outro-request-demo">Request a Demo</Button>
           <Button href={EXPLORE_PLATFORM_HREF} variant="ghost-dark" data-cta="outro-explore-platform">Explore the Platform</Button>
         </div>
@@ -73,9 +111,42 @@ const SEQUENCE_LABEL =
 </ScrollScene>
 
 <script>
-  import { mountScenes } from '../animations/scroll-controller';
-  import '../animations/chapters/chapter-01';
+  import { gsap, mountScenes, MOTION_REDUCED } from '../animations/scroll-controller';
+  import { PinLayer } from '../animations/pin-layer';
+  import { isPortrait, toyCityEndView } from '../animations/frame-geometry';
+  import { CHAPTER_01 } from '../animations/chapters/chapter-01';
   mountScenes();
+
+  // Reduced motion: no scroll scene, so pin the bubbles to the static last-frame poster.
+  // The poster is framed with the same end view as the canvas (cover at 46% on landscape;
+  // 1.45× width on portrait, which CSS object-fit can't express, so it's placed here).
+  const section = document.getElementById(CHAPTER_01.sectionId);
+  const layer = section?.querySelector<HTMLElement>('[data-tc-pins]');
+  const plate = section?.querySelector<HTMLElement>('[data-tc-end-plate]');
+  const img = plate?.querySelector<HTMLImageElement>('img');
+  if (layer && plate && img) {
+    const { width, height } = CHAPTER_01.sequence.manifest;
+    gsap.matchMedia().add(MOTION_REDUCED, () => {
+      const rect = () => {
+        const stage = { w: plate.clientWidth, h: plate.clientHeight };
+        const r = toyCityEndView(stage, { w: width, h: height });
+        plate.toggleAttribute('data-letterbox', isPortrait(stage));
+        if (isPortrait(stage)) {
+          Object.assign(img.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+        } else {
+          img.removeAttribute('style');
+        }
+        return r;
+      };
+      const pins = new PinLayer(layer, rect);
+      pins.setShown(true);
+      return () => {
+        pins.destroy();
+        img.removeAttribute('style');
+        plate.removeAttribute('data-letterbox');
+      };
+    });
+  }
 </script>
 
 <style>
@@ -100,16 +171,62 @@ const SEQUENCE_LABEL =
     :global(.scene[data-sequence-ready]) .tc-canvas {
       opacity: 1;
     }
-    /* The canvas shows the last frame itself; never fetch the outro poster. */
+    /* The canvas shows the last frame itself; never fetch the outro poster.
+       The panel is hidden the moment it's layered into the stage (so the move isn't a layout
+       shift); its bubbles, scrim and copy opt back in with visibility: visible when showing. */
     :global(.scene[data-ready]) .tc-outro {
       background: transparent;
       pointer-events: none;
+      visibility: hidden;
+    }
+    :global(.scene[data-ready]) .tc-pins {
+      visibility: hidden;
+      transition: visibility 0s linear 0.5s;
+    }
+    :global(.scene[data-ready]) .tc-pins:global(.is-shown) {
+      visibility: visible;
+      transition: visibility 0s;
     }
     :global(.scene[data-ready]) .tc-outro :global([data-tc-end-plate]) {
       display: none;
     }
     :global(.scene[data-ready]) .tc-outro-copy {
       pointer-events: auto;
+    }
+    :global(.scene[data-ready]) .tc-loader {
+      display: block;
+    }
+
+    /* Closing line: hidden until the scene sets data-closing, then fades up (replays on return).
+       Hidden instantly on mount; transitions only start once the scene is armed (a frame later),
+       so the panel moving into the stage never shows, and never counts as a layout shift. */
+    :global(.scene[data-ready]) .tc-outro-scrim,
+    :global(.scene[data-ready]) .tc-outro-copy {
+      opacity: 0;
+      visibility: hidden;
+    }
+    :global(.scene[data-ready]) .tc-outro-copy {
+      transform: translateY(16px);
+    }
+    :global(.scene[data-ready][data-armed]) .tc-outro-scrim,
+    :global(.scene[data-ready][data-armed]) .tc-outro-copy {
+      transition:
+        opacity 0.6s ease,
+        transform 0.6s ease,
+        visibility 0s linear 0.6s;
+    }
+    :global(.scene[data-ready][data-closing]) .tc-outro-scrim,
+    :global(.scene[data-ready][data-closing]) .tc-outro-copy {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+    }
+    :global(.scene[data-ready][data-armed][data-closing]) .tc-outro-scrim,
+    :global(.scene[data-ready][data-armed][data-closing]) .tc-outro-copy {
+      transition:
+        opacity 0.6s ease,
+        transform 0.6s ease,
+        visibility 0s;
     }
   }
 
@@ -124,7 +241,7 @@ const SEQUENCE_LABEL =
 
   .tc-headline,
   .tc-body,
-  .tc-tagline {
+  .tc-closing {
     text-shadow: 0 1px 18px rgb(11 28 46 / 0.55);
   }
 
@@ -171,21 +288,145 @@ const SEQUENCE_LABEL =
   }
 
   .tc-outro {
-    background: #15130f;
+    background: var(--color-brand-navy-hover);
   }
+  /* Scrim for the centred closing line: a navy pool behind the text (the small glowing
+     buildings sit right behind it on wide screens) plus a bottom fade. Roofs and bubbles stay clear. */
   .tc-outro-scrim {
     position: absolute;
     inset: 0;
-    /* The glowing buildings sit behind the copy on wide screens; a soft navy pool anchored to the
-       copy (bottom-left) keeps AA contrast while the laptop and the rest of the city stay lit. */
     background:
-      radial-gradient(ellipse 52% 58% at 14% 86%, rgb(11 28 46 / 0.86) 0%, rgb(11 28 46 / 0.7) 45%, transparent 100%),
-      linear-gradient(0deg, rgb(11 28 46 / 0.86) 0%, rgb(11 28 46 / 0.45) 26%, transparent 46%);
+      radial-gradient(ellipse 46% 40% at 50% 80%, rgb(11 28 46 / 0.88) 0%, rgb(11 28 46 / 0.78) 50%, transparent 100%),
+      linear-gradient(0deg, rgb(11 28 46 / 0.92) 0%, rgb(11 28 46 / 0.7) 20%, rgb(11 28 46 / 0.3) 34%, transparent 46%);
   }
-  .tc-tagline {
-    font-size: clamp(2.25rem, 4vw, 3.5rem);
-    line-height: 1.06;
+  .tc-closing {
+    font-size: clamp(1.375rem, 2.6vw, 2.375rem);
+    line-height: 1.15;
     letter-spacing: var(--text-h2-tracking);
+    text-wrap: balance;
+  }
+
+  /* Portrait static poster: placed by the script at the end-view rectangle (letterboxed),
+     with its top and bottom edges fading into the navy. */
+  .tc-outro :global([data-tc-end-plate][data-letterbox] img) {
+    position: absolute;
+    max-width: none;
+    object-fit: fill;
+    mask-image: linear-gradient(180deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  }
+
+  /* Loading bar: thin teal line at the top of the stage until every frame has loaded. */
+  .tc-loader {
+    display: none;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 20;
+    height: 2px;
+    background: var(--color-brand-teal);
+    transform-origin: left;
+    transform: scaleX(var(--progress, 0));
+    transition:
+      transform 0.2s linear,
+      opacity 0.4s ease 0.2s;
+  }
+  .tc-loader[data-done] {
+    opacity: 0;
+  }
+
+  /* ---- Profit/loss bubbles ------------------------------------------------------------ */
+  .tc-pins {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    overflow: hidden;
+    font-family: var(--font-display);
+  }
+  /* Until the script has placed them (and with no JS at all), the bubbles stay hidden. */
+  .tc-pins:not([data-laid-out]) {
+    visibility: hidden;
+  }
+  .tc-pin {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 1;
+  }
+  .tc-pin[data-kind='loss'] {
+    z-index: 2;
+  }
+  /* visibility (not display: none), so a pin that comes on screen as it's shown still
+     has a starting style and its entrance transition runs. */
+  .tc-pin[data-offscreen] {
+    visibility: hidden;
+  }
+  .tc-bubble {
+    position: absolute;
+    left: 0;
+    bottom: 0.3em;
+    white-space: nowrap;
+    transform-origin: bottom center;
+    opacity: 0;
+    transform: translateX(calc(-50% + var(--nudge, 0px))) translateY(10px) scale(0.85);
+    transition:
+      opacity 0.35s ease,
+      transform 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  .tc-pins.is-shown .tc-bubble {
+    opacity: 1;
+    transform: translateX(calc(-50% + var(--nudge, 0px))) translateY(0) scale(1);
+    transition-delay: var(--delay, 0ms);
+  }
+
+  /* Gain: small pill, value only. */
+  .tc-pin[data-kind='gain'] .tc-bubble {
+    font-size: max(10px, calc(var(--rw, 1440) * 0.01px));
+    font-weight: 700;
+    line-height: 1.35;
+    color: #7ef0b4;
+    background: rgb(11 22 38 / 0.85);
+    border: 1px solid #1fbf75;
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+
+  /* Loss: white card with a red top rule and a pointer down to the roof. */
+  .tc-pin[data-kind='loss'] .tc-bubble {
+    bottom: 9px;
+    display: grid;
+    justify-items: center;
+    font-size: max(11px, calc(var(--rw, 1440) * 0.013px));
+    color: #0b1626;
+    background: #fff;
+    border-top: 4px solid #e5484d;
+    border-radius: 12px;
+    padding: 7px 12px 8px;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+  }
+  .tc-pin[data-kind='loss'] .tc-bubble::after {
+    content: '';
+    position: absolute;
+    left: calc(50% - var(--nudge, 0px));
+    bottom: -5px;
+    width: 10px;
+    height: 10px;
+    background: #fff;
+    transform: translateX(-50%) rotate(45deg);
+  }
+  .tc-bubble-value {
+    font-size: 1.35em;
+    font-weight: 800;
+    line-height: 1.1;
+    color: #e5484d;
+  }
+  .tc-bubble-label {
+    margin-top: 2px;
+    font-size: 0.82em;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #4a5b6c;
   }
 
   /* Narrower landscape screens: the copy covers more of the width. */
@@ -210,6 +451,11 @@ const SEQUENCE_LABEL =
   @media (prefers-reduced-motion: reduce) {
     .tc-cue i {
       animation: none;
+    }
+    /* Bubbles simply appear. */
+    .tc-bubble,
+    .tc-pins.is-shown .tc-bubble {
+      transition: none;
     }
   }
 </style>

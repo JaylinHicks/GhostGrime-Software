@@ -62,7 +62,8 @@ export const media = {
     src: toyCityLast,
     alt: 'A model city on a desk at night. Some buildings glow teal and others red, and a laptop beside them shows the GhostGrime logo.',
     framing: TOY_CITY_LAST_FRAMING,
-    placeholder: '#15130f',
+    // Navy, so the letterboxed portrait end view blends into the stage.
+    placeholder: '#0b1c2e',
   },
   // 'GG-008': { src: gg008, alt: '', framing: WESTBROOK_EXTERIOR_FRAMING, ... }  ← Chapter 9
 } satisfies Record<string, CinematicAsset>;
