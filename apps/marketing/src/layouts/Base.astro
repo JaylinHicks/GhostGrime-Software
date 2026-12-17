@@ -4,11 +4,14 @@ import '../styles/global.css';
 interface Props {
   title?: string;
   description?: string;
+  /** Keep work-in-progress pages (e.g. /prototypes/*) out of search results. */
+  noindex?: boolean;
 }
 
 const {
   title = 'GhostGrime: Business management for commercial cleaning companies',
   description = 'Connect your crews, contracts, schedules, and finances in one intelligent platform built for commercial cleaning businesses.',
+  noindex = false,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -23,6 +26,7 @@ const ogImage = new URL('/ghostgrime-logo.png', Astro.site);
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="icon" type="image/png" href="/ghostgrime-icon.png" />
     <meta name="theme-color" content="#112941" />
 

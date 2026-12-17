@@ -1,0 +1,22 @@
+---
+/**
+ * PROTOTYPE (noindex): the Westbrook stills scene that was Chapter 1 before the Toy City video
+ * hero replaced it. Kept for reference and for reuse of the still-plate push/doorway pattern.
+ */
+import Base from '../../layouts/Base.astro';
+import SiteNav from '../../components/SiteNav.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import PlatePreload from '../../components/cinematic/PlatePreload.astro';
+import WestbrookScene from '../../sections/prototypes/WestbrookScene.astro';
+import Placeholders from '../../sections/Placeholders.astro';
+---
+
+<Base title="Prototype: Westbrook scene | GhostGrime" noindex>
+  <PlatePreload id="GG-001" slot="head" />
+  <SiteNav />
+  <main id="main" tabindex="-1">
+    <WestbrookScene />
+    <Placeholders />
+  </main>
+  <SiteFooter />
+</Base>

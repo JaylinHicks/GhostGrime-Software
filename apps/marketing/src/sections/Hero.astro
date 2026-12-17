@@ -1,32 +1,44 @@
 ---
 /**
- * Chapter 01: Enter the business.
- * Panel 1: GG-001 exterior at dusk with the hero copy (the page's only H1).
- * Panel 2: GG-002 lobby crew, the destination of the scroll transition.
- * Animation lives in src/animations/chapters/chapter-01.ts.
+ * Chapter 01: the Toy City video hero, scrubbed by scroll (canvas frame sequence).
+ *
+ * Panel 1 (intro): first-frame poster (LCP) + canvas + hero copy, the page's only H1.
+ * Panel 2 (outro): last-frame poster + tagline and CTAs.
+ *
+ * Animated mode (motion allowed + JS): panels are layered in a sticky stage; the canvas plays
+ * the frames over the poster; the outro poster is never fetched (the canvas shows that frame).
+ * Static mode (no JS / reduced motion): the two posters stack as normal panels with a fade.
+ *
+ * Animation: src/animations/chapters/chapter-01.ts. Frames: public/frames/toy-city/v1.
  */
 import ScrollScene from '../components/cinematic/ScrollScene.astro';
 import CinematicPlate from '../components/cinematic/CinematicPlate.astro';
 import Button from '../components/ui/Button.astro';
 import { CHAPTER_01 } from '../animations/chapters/chapter-01.config';
 import { REQUEST_DEMO_HREF, EXPLORE_PLATFORM_HREF } from '../config/site';
+
+const SEQUENCE_LABEL =
+  'Animation: on a foggy night a cleaning van pulls up to an office building and opens its side door on shelves of supplies. ' +
+  "The camera rises to reveal the street is a model city on a business owner's desk. A laptop beside it opens on GhostGrime, " +
+  'and the buildings light up teal and red.';
 ---
 
 <ScrollScene id={CHAPTER_01.sectionId} scene={CHAPTER_01.sceneKey} length={CHAPTER_01.length} tone={CHAPTER_01.tone} label="Introduction">
-  <!-- Panel 1: exterior + hero copy -->
-  <div class="scene-panel ch1-exterior">
-    <CinematicPlate id="GG-001" priority data-ch1-exterior />
-    <div class="ch1-scrim" data-ch1-scrim aria-hidden="true"></div>
+  <!-- Panel 1: intro -->
+  <div class="scene-panel tc-intro">
+    <CinematicPlate id="toy-city-first" priority data-tc-poster />
+    <canvas class="tc-canvas" data-tc-canvas role="img" aria-label={SEQUENCE_LABEL}></canvas>
+    <div class="tc-scrim" data-tc-scrim aria-hidden="true"></div>
 
     <div class="relative z-10 mx-auto flex h-full max-w-[1280px] items-center px-6 pt-18 lg:px-10">
-      <div class="ch1-copy max-w-[36rem]" data-ch1-copy>
+      <div class="max-w-[36rem]" data-tc-copy>
         <p class="mb-5 inline-flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-mint-line uppercase">
           <span class="inline-block size-1.5 rounded-full bg-teal" aria-hidden="true"></span>
           For commercial cleaning businesses
         </p>
-        <h1 class="ch1-headline text-white">Run a cleaner business. <span class="text-mint-line">Build a more profitable one.</span></h1>
-        <div data-ch1-body>
-          <p class="ch1-body mt-6 max-w-[32rem] text-lg leading-relaxed text-white">
+        <h1 class="tc-headline text-white">Run a cleaner business. <span class="text-mint-line">Build a more profitable one.</span></h1>
+        <div data-tc-body>
+          <p class="tc-body mt-6 max-w-[32rem] text-lg leading-relaxed text-white">
             Connect your crews, contracts, schedules, and finances in one intelligent platform built for commercial cleaning
             businesses.
           </p>
@@ -38,20 +50,23 @@ import { REQUEST_DEMO_HREF, EXPLORE_PLATFORM_HREF } from '../config/site';
       </div>
     </div>
 
-    <div class="ch1-cue" data-ch1-cue aria-hidden="true">
+    <div class="tc-cue" data-tc-cue aria-hidden="true">
       <span>Scroll</span>
       <i></i>
     </div>
   </div>
 
-  <!-- Panel 2: lobby crew (destination of the transition) -->
-  <div class="scene-panel ch1-lobby" data-ch1-lobby data-fade>
-    <CinematicPlate id="GG-002" data-ch1-lobby-plate data-defer />
-    <div class="ch1-lobby-scrim" aria-hidden="true"></div>
+  <!-- Panel 2: outro -->
+  <div class="scene-panel tc-outro" data-tc-outro data-fade>
+    <CinematicPlate id="toy-city-last" data-tc-end-plate data-defer />
+    <div class="tc-outro-scrim" aria-hidden="true"></div>
     <div class="relative z-10 mx-auto flex h-full max-w-[1280px] items-end px-6 pb-16 lg:px-10 lg:pb-20">
-      <div class="max-w-[34rem]" data-ch1-caption>
-        <p class="mb-3 text-xs font-semibold tracking-[0.12em] text-mint-line uppercase">Westbrook Office Center · Evening shift</p>
-        <h2 class="ch1-caption-title text-white">Behind every clean building is a business to run.</h2>
+      <div class="tc-outro-copy max-w-[34rem]" data-tc-outro-copy>
+        <h2 class="tc-tagline text-white">Less grime. <span class="block text-mint-line">More growth.</span></h2>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <Button href={REQUEST_DEMO_HREF} data-cta="outro-request-demo">Request a Demo</Button>
+          <Button href={EXPLORE_PLATFORM_HREF} variant="ghost-dark" data-cta="outro-explore-platform">Explore the Platform</Button>
+        </div>
       </div>
     </div>
   </div>
@@ -64,33 +79,63 @@ import { REQUEST_DEMO_HREF, EXPLORE_PLATFORM_HREF } from '../config/site';
 </script>
 
 <style>
-  .ch1-exterior {
-    background: var(--color-brand-navy);
+  .tc-intro {
+    background: #1a1f26;
   }
 
-  /* Restrained navy scrim on the copy side only; the building stays untouched. */
-  .ch1-scrim {
+  /* The canvas only exists in animated mode, and stays transparent until its first frame is drawn,
+     so the poster underneath is what paints first (and is the LCP element). */
+  .tc-canvas {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.scene[data-ready]) .tc-canvas {
+      display: block;
+    }
+    :global(.scene[data-sequence-ready]) .tc-canvas {
+      opacity: 1;
+    }
+    /* The canvas shows the last frame itself; never fetch the outro poster. */
+    :global(.scene[data-ready]) .tc-outro {
+      background: transparent;
+      pointer-events: none;
+    }
+    :global(.scene[data-ready]) .tc-outro :global([data-tc-end-plate]) {
+      display: none;
+    }
+    :global(.scene[data-ready]) .tc-outro-copy {
+      pointer-events: auto;
+    }
+  }
+
+  /* Restrained navy scrim on the copy side; the road and headlights stay clear. */
+  .tc-scrim {
     position: absolute;
     inset: 0;
     background:
-      linear-gradient(90deg, rgb(11 28 46 / 0.8) 0%, rgb(11 28 46 / 0.66) 34%, rgb(11 28 46 / 0.3) 50%, transparent 66%),
+      linear-gradient(90deg, rgb(11 28 46 / 0.82) 0%, rgb(11 28 46 / 0.68) 34%, rgb(11 28 46 / 0.3) 52%, transparent 68%),
       linear-gradient(180deg, rgb(11 28 46 / 0.45) 0%, transparent 18%);
   }
 
-  /* A soft navy halo under the type, invisible on sky, lifts it over bright window highlights. */
-  .ch1-headline,
-  .ch1-body {
+  .tc-headline,
+  .tc-body,
+  .tc-tagline {
     text-shadow: 0 1px 18px rgb(11 28 46 / 0.55);
   }
 
-  .ch1-headline {
+  .tc-headline {
     font-size: clamp(2.375rem, 4.4vw, 3.875rem);
     line-height: 1.06;
     letter-spacing: var(--text-h1-tracking);
     text-wrap: balance;
   }
 
-  .ch1-cue {
+  .tc-cue {
     position: absolute;
     left: 50%;
     bottom: 28px;
@@ -105,14 +150,14 @@ import { REQUEST_DEMO_HREF, EXPLORE_PLATFORM_HREF } from '../config/site';
     letter-spacing: 0.16em;
     text-transform: uppercase;
   }
-  .ch1-cue i {
+  .tc-cue i {
     width: 1px;
     height: 36px;
     background: linear-gradient(rgb(255 255 255 / 0.7), transparent);
-    animation: ch1-cue 2s ease-in-out infinite;
+    animation: tc-cue 2s ease-in-out infinite;
     transform-origin: top;
   }
-  @keyframes ch1-cue {
+  @keyframes tc-cue {
     0% {
       transform: scaleY(0);
     }
@@ -125,39 +170,45 @@ import { REQUEST_DEMO_HREF, EXPLORE_PLATFORM_HREF } from '../config/site';
     }
   }
 
-  .ch1-lobby {
-    background: #1b1712;
+  .tc-outro {
+    background: #15130f;
   }
-  .ch1-lobby-scrim {
+  .tc-outro-scrim {
     position: absolute;
     inset: 0;
-    background: linear-gradient(0deg, rgb(11 28 46 / 0.82) 0%, rgb(11 28 46 / 0.45) 30%, transparent 55%);
+    /* The glowing buildings sit behind the copy on wide screens; a soft navy pool anchored to the
+       copy (bottom-left) keeps AA contrast while the laptop and the rest of the city stay lit. */
+    background:
+      radial-gradient(ellipse 52% 58% at 14% 86%, rgb(11 28 46 / 0.86) 0%, rgb(11 28 46 / 0.7) 45%, transparent 100%),
+      linear-gradient(0deg, rgb(11 28 46 / 0.86) 0%, rgb(11 28 46 / 0.45) 26%, transparent 46%);
   }
-  .ch1-caption-title {
-    font-size: clamp(1.75rem, 3vw, 2.5rem);
-    line-height: 1.15;
+  .tc-tagline {
+    font-size: clamp(2.25rem, 4vw, 3.5rem);
+    line-height: 1.06;
     letter-spacing: var(--text-h2-tracking);
-    text-wrap: balance;
   }
 
-  /* Narrower landscape screens: the copy block covers more of the width, so the scrim reaches further. */
+  /* Narrower landscape screens: the copy covers more of the width. */
   @media (max-width: 1200px) and (min-aspect-ratio: 3/4) {
-    .ch1-scrim {
+    .tc-scrim {
       background:
-        linear-gradient(90deg, rgb(11 28 46 / 0.82) 0%, rgb(11 28 46 / 0.72) 42%, rgb(11 28 46 / 0.38) 60%, transparent 78%),
+        linear-gradient(90deg, rgb(11 28 46 / 0.84) 0%, rgb(11 28 46 / 0.74) 42%, rgb(11 28 46 / 0.4) 60%, transparent 78%),
         linear-gradient(180deg, rgb(11 28 46 / 0.45) 0%, transparent 18%);
     }
   }
 
-  /* Portrait: building sits behind the copy, so the scrim runs top-down instead. */
+  /* Portrait: the subject sits behind the copy, so the scrims run top-down / bottom-up. */
   @media (max-aspect-ratio: 3/4) {
-    .ch1-scrim {
+    .tc-scrim {
       background: linear-gradient(180deg, rgb(11 28 46 / 0.86) 0%, rgb(11 28 46 / 0.72) 50%, rgb(11 28 46 / 0.6) 82%, rgb(11 28 46 / 0.3) 100%);
+    }
+    .tc-outro-scrim {
+      background: linear-gradient(0deg, rgb(11 28 46 / 0.9) 0%, rgb(11 28 46 / 0.7) 32%, transparent 58%);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ch1-cue i {
+    .tc-cue i {
       animation: none;
     }
   }

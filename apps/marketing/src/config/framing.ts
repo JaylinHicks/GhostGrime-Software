@@ -30,3 +30,10 @@ export const WESTBROOK_EXTERIOR_FRAMING: Framing = {
 };
 
 export const CENTERED_FRAMING: Framing = { desktop: '50% 50%', mobile: '50% 50%' };
+
+/**
+ * Toy City posters (Chapter 1). Each must equal the canvas focus track
+ * (CHAPTER_01.sequence.focusTrack) at its frame, so the poster → canvas swap never jumps.
+ */
+export const TOY_CITY_FIRST_FRAMING: Framing = { desktop: '58% 50%', mobile: '58% 50%' };
+export const TOY_CITY_LAST_FRAMING: Framing = { desktop: '99% 50%', mobile: '99% 50%' };
